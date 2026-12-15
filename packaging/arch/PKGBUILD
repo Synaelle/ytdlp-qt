@@ -14,6 +14,8 @@ depends=('qt6-base' 'ffmpeg')
 optdepends=('yt-dlp: the downloader itself, unless one is already in PATH or ~/.local/bin'
             'deno: the JavaScript runtime yt-dlp needs for YouTube')
 makedepends=('cmake')
+# makepkg builds a -debug package by default, which nobody installing from a release needs
+options=('!debug')
 source=('ytdlp-qt.tar.gz')
 sha256sums=('SKIP')
 
