@@ -3,7 +3,7 @@
 # ytdlp-qt.tar.gz beside this file, since the repository needs a login to download.
 
 pkgname=ytdlp-qt
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='Small Qt app that queues music and video downloads for yt-dlp'
 arch=('x86_64')
