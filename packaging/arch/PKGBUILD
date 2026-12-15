@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# The Arch Linux package. The release workflow puts the source in
+# ytdlp-qt.tar.gz beside this file, since the repository needs a login to download.
+
+pkgname=ytdlp-qt
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Small Qt app that queues music and video downloads for yt-dlp'
+arch=('x86_64')
+url='https://github.com/Synaelle/ytdlp-qt'
+license=('MIT')
+depends=('qt6-base' 'ffmpeg')
+# optional so a nightly yt-dlp in ~/.local/bin is not shadowed by the packaged one
+optdepends=('yt-dlp: the downloader itself, unless one is already in PATH or ~/.local/bin'
+            'deno: the JavaScript runtime yt-dlp needs for YouTube')
+makedepends=('cmake')
+source=('ytdlp-qt.tar.gz')
+sha256sums=('SKIP')
+
+pkgver() {
+  sed -n 's/^project(ytdlp-qt VERSION \([0-9.]*\).*/\1/p' "$srcdir/ytdlp-qt/CMakeLists.txt"
+}
+
+build() {
+  cmake -S ytdlp-qt -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 ytdlp-qt/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
