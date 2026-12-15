@@ -175,12 +175,14 @@ private:
         container->setEnabled(!isAudio());
     }
 
-    // next to the app first, so the portable Windows folder uses its own copy
+    // an installed yt-dlp first, since the copy bundled beside the app only
+    // updates with a new release and YouTube breaks old ones
     static QString ytDlpPath() {
-        QString path = QStandardPaths::findExecutable("yt-dlp", {QCoreApplication::applicationDirPath()});
-        if (path.isEmpty()) path = QStandardPaths::findExecutable("yt-dlp");
+        QString path = QStandardPaths::findExecutable("yt-dlp");
         if (path.isEmpty())
             path = QStandardPaths::findExecutable("yt-dlp", {QDir::homePath() + "/.local/bin"});
+        if (path.isEmpty())
+            path = QStandardPaths::findExecutable("yt-dlp", {QCoreApplication::applicationDirPath()});
         return path;
     }
 
@@ -291,7 +293,7 @@ private:
 
         QString exe = ytDlpPath();
         if (exe.isEmpty()) {
-            fail(next, "YTDLP-MISSING", "yt-dlp was not found next to the app, in PATH or in ~/.local/bin.");
+            fail(next, "YTDLP-MISSING", "yt-dlp was not found in PATH, in ~/.local/bin or next to the app.");
             startNext();
             return;
         }
