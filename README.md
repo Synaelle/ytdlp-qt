@@ -19,7 +19,7 @@ sudo pacman -S --needed yt-dlp deno
 
 ### Other Linux
 
-Install yt-dlp, ffmpeg and deno with your package manager, then run the AppImage.
+Make the AppImage executable and run it. It already holds yt-dlp, ffmpeg and deno.
 
 ```bash
 chmod +x ytdlp-qt-*-x86_64.AppImage
