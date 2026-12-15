@@ -76,10 +76,11 @@ jobs:
     container: archlinux:base-devel
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # before checkout, which without git downloads a plain copy that git archive cannot read
       - name: build deps
         timeout-minutes: 10
         run: pacman -Syu --noconfirm --needed git cmake qt6-base ffmpeg
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # makepkg refuses to run as root
       - name: the package
         run: |
