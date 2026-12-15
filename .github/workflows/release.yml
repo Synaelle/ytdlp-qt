@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: MIT
+# Runs on a version tag and publishes a release with an AppImage, an Arch
+# package and a portable Windows folder. The tag has to match the version in
+# CMakeLists.txt, so a release never ships a different number than it says.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+# a second tag waits for the first release instead of cancelling it half published
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: the version
+        id: read
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(sed -n 's/^project(ytdlp-qt VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          if [ "v$version" != "$TAG" ]; then
+            echo "tag $TAG does not match version $version in CMakeLists.txt" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  appimage:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: build deps
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qt6-base-dev desktop-file-utils
+      - name: linuxdeploy
+        timeout-minutes: 5
+        run: |
+          base=https://github.com/linuxdeploy
+          curl -fsSL --retry 3 -o linuxdeploy "$base/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
+          curl -fsSL --retry 3 -o linuxdeploy-plugin-qt "$base/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage"
+          chmod +x linuxdeploy linuxdeploy-plugin-qt
+      - name: the AppImage
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          QMAKE: /usr/lib/qt6/bin/qmake
+          # runners have no FUSE to mount the linuxdeploy AppImages
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          LDAI_OUTPUT: ytdlp-qt-${{ needs.version.outputs.version }}-x86_64.AppImage
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build
+          DESTDIR=AppDir cmake --install build
+          ./linuxdeploy --appdir AppDir --plugin qt --output appimage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appimage
+          path: ytdlp-qt-*.AppImage
+
+  arch:
+    needs: version
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: build deps
+        timeout-minutes: 10
+        run: pacman -Syu --noconfirm --needed git cmake qt6-base ffmpeg
+      # makepkg refuses to run as root
+      - name: the package
+        run: |
+          useradd -m builder
+          git config --global --add safe.directory "$PWD"
+          git archive --prefix=ytdlp-qt/ -o packaging/arch/ytdlp-qt.tar.gz HEAD
+          chown -R builder packaging/arch
+          cd packaging/arch
+          su builder -c 'makepkg --nodeps --noconfirm'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arch
+          path: packaging/arch/ytdlp-qt-*.pkg.tar.zst
+
+  windows:
+    needs: version
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        timeout-minutes: 15
+        with:
+          version: '6.8.*'
+          arch: win64_msvc2022_64
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+      - name: the build
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      # yt-dlp, ffmpeg and deno go beside the exe, so the folder runs with nothing installed
+      - name: the portable folder
+        timeout-minutes: 10
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = "ytdlp-qt-$env:VERSION-windows-x64"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item build/ytdlp-qt.exe, LICENSE $out
+          windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw "$out/ytdlp-qt.exe"
+          Invoke-WebRequest https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp.exe -OutFile "$out/yt-dlp.exe"
+          Invoke-WebRequest https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg
+          Get-ChildItem ffmpeg -Recurse -Include ffmpeg.exe, ffprobe.exe | Copy-Item -Destination $out
+          Invoke-WebRequest https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip -OutFile deno.zip
+          Expand-Archive deno.zip -DestinationPath $out
+          Compress-Archive $out "$out.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: ytdlp-qt-*-windows-x64.zip
+
+  release:
+    needs: [version, appimage, arch, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      # the notes are the annotated tag's message, which checkout leaves out
+      - name: the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          git fetch --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG"
+          git tag -l --format='%(contents)' "$TAG" > notes.md
+          gh release create "$TAG" dist/* --title "$TAG" --notes-file notes.md
