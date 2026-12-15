@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# The menu entry for ytdlp-qt.
+[Desktop Entry]
+Type=Application
+Name=ytdlp-qt
+Comment=Download music and videos with yt-dlp
+Exec=ytdlp-qt
+Icon=ytdlp-qt
+Terminal=false
+Categories=AudioVideo;

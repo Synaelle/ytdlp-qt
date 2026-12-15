@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Files built into the binary. -->
+<RCC>
+  <qresource prefix="/">
+    <file>icon.png</file>
+  </qresource>
+</RCC>
