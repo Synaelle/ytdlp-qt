@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
-// Downloads and unpacks yt-dlp, ffmpeg and deno one after another. Archives
+// Downloads and unpacks yt-dlp, ffmpeg and deno one after another, or copies
+// them from the bundled release files when those carry them. Archives
 // are unpacked by a program the system already has, so the app ships no
 // archive code of its own.
 
 #include "tools.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -36,6 +38,15 @@ QString sourceUrl(const QString &name) {
 #endif
 }
 
+// where the bundled release files carry the tools
+QString bundledFolder() {
+#ifdef Q_OS_WIN
+    return QCoreApplication::applicationDirPath() + "/tools";
+#else
+    return QCoreApplication::applicationDirPath() + "/../share/ytdlp-qt/tools";
+#endif
+}
+
 void makeExecutable(const QString &path) {
     QFile::setPermissions(path, QFile::permissions(path) | QFile::ExeOwner | QFile::ExeGroup |
                                     QFile::ExeOther);
@@ -54,6 +65,9 @@ QString ToolInstaller::find(const QString &name) {
     if (path.isEmpty())
         path = QStandardPaths::findExecutable(name, {QDir::homePath() + "/.local/bin"});
     if (path.isEmpty()) path = QStandardPaths::findExecutable(name, {folder()});
+    // a bundled yt-dlp is only copied out, since inside the read-only AppImage it could never update
+    if (path.isEmpty() && name != "yt-dlp")
+        path = QStandardPaths::findExecutable(name, {bundledFolder()});
     return path;
 }
 
@@ -103,6 +117,21 @@ void ToolInstaller::nextStep() {
     }
     running = true;
     QString name = steps.takeFirst();
+
+    QString bundled = QStandardPaths::findExecutable(name, {bundledFolder()});
+    if (!bundled.isEmpty()) {
+        QString final = folder() + "/" + executable(name);
+        QFile::remove(final);
+        if (!QFile::copy(bundled, final)) {
+            fail("TOOLS-WRITE", QString("%1 could not be copied to %2.").arg(name, folder()));
+            return;
+        }
+        makeExecutable(final);
+        emit message(name + " ready");
+        nextStep();
+        return;
+    }
+
     emit message("Getting " + name);
     download(name, sourceUrl(name));
 }
