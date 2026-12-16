@@ -10,9 +10,9 @@ arch=('x86_64')
 url='https://github.com/Synaelle/ytdlp-qt'
 license=('MIT')
 depends=('qt6-base' 'ffmpeg')
-# optional so a nightly yt-dlp in ~/.local/bin is not shadowed by the packaged one
-optdepends=('yt-dlp: the downloader itself, unless one is already in PATH or ~/.local/bin'
-            'deno: the JavaScript runtime yt-dlp needs for YouTube')
+# the app downloads either one on first start when it is missing
+optdepends=('yt-dlp: a system copy instead of the one the app downloads'
+            'deno: a system copy instead of the one the app downloads')
 makedepends=('cmake')
 # makepkg builds a -debug package by default, which nobody installing from a release needs
 options=('!debug')
