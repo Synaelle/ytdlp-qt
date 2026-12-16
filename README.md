@@ -8,18 +8,17 @@
 
 ## Install
 
-Download the file for your system from the [latest release](https://github.com/Synaelle/ytdlp-qt/releases/latest).
+Download the file for your system from the [latest release](https://github.com/Synaelle/ytdlp-qt/releases/latest). On first start the app downloads whichever of yt-dlp, ffmpeg and deno is not installed yet, and it keeps its own yt-dlp on the latest nightly.
 
 ### Arch Linux
 
 ```bash
 sudo pacman -U ytdlp-qt-*-x86_64.pkg.tar.zst
-sudo pacman -S --needed yt-dlp deno
 ```
 
 ### Other Linux
 
-Make the AppImage executable and run it. It already holds yt-dlp, ffmpeg and deno.
+Make the AppImage executable and run it.
 
 ```bash
 chmod +x ytdlp-qt-*-x86_64.AppImage
@@ -28,7 +27,7 @@ chmod +x ytdlp-qt-*-x86_64.AppImage
 
 ### Windows
 
-Unzip the folder anywhere and run `ytdlp-qt.exe`. It already holds yt-dlp, ffmpeg and deno.
+Unzip the folder anywhere and run `ytdlp-qt.exe`.
 
 ## Build
 
