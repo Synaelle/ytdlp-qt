@@ -8,7 +8,7 @@
 
 ## Install
 
-Download the file for your system from the [latest release](https://github.com/Synaelle/ytdlp-qt/releases/latest). On first start the app downloads whichever of yt-dlp, ffmpeg and deno is not installed yet, and it keeps its own yt-dlp on the latest nightly.
+Download the file for your system from the [latest release](https://github.com/Synaelle/ytdlp-qt/releases/latest). On first start the app downloads whichever of yt-dlp, ffmpeg and deno is not installed yet, and it keeps its own yt-dlp on the latest nightly. The bundled AppImage and Windows zip already carry all three, for computers that should not download anything on first start.
 
 ### Arch Linux
 
