@@ -24,6 +24,8 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include "tools.h"
+
 #include <algorithm>
 #include <functional>
 
@@ -123,6 +125,18 @@ public:
         root->addLayout(form);
         root->addWidget(split, 1);
 
+        tools = new ToolInstaller(this);
+        connect(tools, &ToolInstaller::message, this, [this](const QString &line) { log->appendPlainText(line); });
+        connect(tools, &ToolInstaller::progress, this, [this](const QString &name, qint64 received, qint64 total) {
+            progress->setFormat(name + " %p%");
+            progress->setValue(total > 0 ? int(received * 100 / total) : 0);
+        });
+        connect(tools, &ToolInstaller::finished, this, [this] {
+            progress->setFormat("%p%");
+            progress->setValue(0);
+            startNext();
+        });
+
         loadSettings();
         updateEnabledFields();
 
@@ -141,6 +155,14 @@ public:
         });
         connect(removeButton, &QPushButton::clicked, this, [this] { removeSelected(); });
         connect(clearButton, &QPushButton::clicked, this, [this] { clearFinished(); });
+
+        QStringList need = ToolInstaller::missing();
+        if (need.isEmpty()) {
+            tools->updateYtDlp();
+        } else {
+            toolsTried = true;
+            tools->install(need);
+        }
     }
 
     ~MainWindow() override {
@@ -165,6 +187,9 @@ private:
     int current = -1;
     QProcess *proc = nullptr;
     bool cancelling = false;
+    ToolInstaller *tools;
+    // one download attempt per added link, so a failed one does not loop
+    bool toolsTried = false;
 
     bool isAudio() const { return mode->currentIndex() == 0; }
 
@@ -173,17 +198,6 @@ private:
         audioQuality->setEnabled(isAudio());
         videoQuality->setEnabled(!isAudio());
         container->setEnabled(!isAudio());
-    }
-
-    // an installed yt-dlp first, since the copy bundled beside the app only
-    // updates with a new release and YouTube breaks old ones
-    static QString ytDlpPath() {
-        QString path = QStandardPaths::findExecutable("yt-dlp");
-        if (path.isEmpty())
-            path = QStandardPaths::findExecutable("yt-dlp", {QDir::homePath() + "/.local/bin"});
-        if (path.isEmpty())
-            path = QStandardPaths::findExecutable("yt-dlp", {QCoreApplication::applicationDirPath()});
-        return path;
     }
 
     QStringList ytDlpArgs(const QString &link, QString &summary) const {
@@ -233,6 +247,7 @@ private:
         url->setFocus();
         // a whole playlist is a one-off, the next link is a single video again
         playlist->setChecked(false);
+        toolsTried = false;
         startNext();
         updateTitle();
     }
@@ -281,7 +296,7 @@ private:
     }
 
     void startNext() {
-        if (proc) return;
+        if (proc || tools->busy()) return;
         int next = -1;
         for (int i = 0; i < jobs.size(); ++i) {
             if (jobs[i].state == State::Waiting) {
@@ -291,9 +306,16 @@ private:
         }
         if (next < 0) return;
 
-        QString exe = ytDlpPath();
+        QStringList need = ToolInstaller::missing();
+        if (!need.isEmpty() && !toolsTried) {
+            toolsTried = true;
+            tools->install(need);
+            return;
+        }
+
+        QString exe = ToolInstaller::find("yt-dlp");
         if (exe.isEmpty()) {
-            fail(next, "YTDLP-MISSING", "yt-dlp was not found in PATH, in ~/.local/bin or next to the app.");
+            fail(next, "YTDLP-MISSING", "yt-dlp is not installed and could not be downloaded.");
             startNext();
             return;
         }
@@ -307,9 +329,9 @@ private:
 
         proc = new QProcess(this);
         proc->setProcessChannelMode(QProcess::MergedChannels);
-        // yt-dlp looks up ffmpeg and deno in PATH, and the portable folder ships them beside the app
+        // yt-dlp looks up ffmpeg and deno in PATH, and downloaded ones are only in the app's folder
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        env.insert("PATH", QDir::toNativeSeparators(QCoreApplication::applicationDirPath()) +
+        env.insert("PATH", QDir::toNativeSeparators(ToolInstaller::folder()) +
                                QDir::listSeparator() + env.value("PATH"));
         proc->setProcessEnvironment(env);
         connect(proc, &QProcess::readyReadStandardOutput, this, [this] { readOutput(); });
@@ -411,6 +433,8 @@ private:
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
+    // names the folder the downloaded tools go in
+    QApplication::setApplicationName("ytdlp-qt");
     // Wayland compositors match the window to the .desktop file, and its icon, by this name
     QApplication::setDesktopFileName("ytdlp-qt");
     MainWindow window;
