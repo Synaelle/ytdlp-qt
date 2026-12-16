@@ -205,13 +205,13 @@ void ToolInstaller::tryExtract(const QString &name, const QString &archive, cons
     }
     QStringList command = commands.takeFirst();
     auto *proc = new QProcess(this);
-    connect(proc, &QProcess::errorOccurred, this, [=, this](QProcess::ProcessError error) {
+    connect(proc, &QProcess::errorOccurred, this, [this, proc, name, archive, dir, commands](QProcess::ProcessError error) {
         // a missing program never reaches finished, so the next one is tried from here
         if (error != QProcess::FailedToStart) return;
         proc->deleteLater();
         tryExtract(name, archive, dir, commands);
     });
-    connect(proc, &QProcess::finished, this, [=, this](int code) {
+    connect(proc, &QProcess::finished, this, [this, proc, name, archive, dir, command](int code) {
         proc->deleteLater();
         if (code != 0) {
             fail("TOOLS-UNPACK", QString("%1 could not be unpacked, %2 stopped with exit code %3.")
